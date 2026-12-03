@@ -1781,6 +1781,7 @@ const Transaction = memo(function Transaction({
             scheduleNote={isPreview ? schedule?.name : null}
             focused={focusedField === 'notes'}
             valueStyle={valueStyle}
+            isReadOnly={isPreview}
             onClickTag={onNotesTagClick}
             onUpdate={value => {
               onUpdate('notes', value?.trim());
@@ -2206,6 +2207,7 @@ const Transaction = memo(function Transaction({
               backgroundColor: theme.tableBackground,
               borderRadius: 4,
               padding: '8px 16px',
+              // oxlint-disable-next-line actual/no-color-literals
               boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)',
               width: '50vw',
               minWidth: 500,
@@ -2272,6 +2274,7 @@ type NotesCellProps = {
   scheduleNote: string | null | undefined;
   focused: boolean;
   valueStyle: CSSProperties | null;
+  isReadOnly: boolean;
   onUpdate: (value: string) => void;
   onClickTag: (tag: string) => void;
   onExpose: (name: string) => void;
@@ -2282,6 +2285,7 @@ function NotesCell({
   scheduleNote,
   focused,
   valueStyle,
+  isReadOnly,
   onUpdate,
   onClickTag,
   onExpose,
@@ -2326,6 +2330,9 @@ function NotesCell({
   }
 
   const displayedNote = note || scheduleNote || '';
+  // Tags can only be removed from the transaction's own note (not the
+  // schedule name shown as a fallback), and only where the cell is editable.
+  const onNotesChange = !isReadOnly && note ? onUpdate : undefined;
 
   useLayoutEffect(() => {
     checkTruncated();
@@ -2338,7 +2345,11 @@ function NotesCell({
       value={displayedNote}
       valueStyle={valueStyle}
       formatter={value =>
-        NotesTagFormatter({ notes: value, onNotesTagClick: onClickTag })
+        NotesTagFormatter({
+          notes: value,
+          onNotesTagClick: onClickTag,
+          onNotesChange,
+        })
       }
       focused={focused}
       exposed={focused}
@@ -2353,6 +2364,7 @@ function NotesCell({
                 <NotesTagFormatter
                   notes={displayedNote}
                   onNotesTagClick={onClickTag}
+                  onNotesChange={onNotesChange}
                 />
               </Text>
             </View>
@@ -3040,7 +3052,9 @@ function TransactionTableInner({
               left: 0,
               right: 0,
               height: 20,
+              // oxlint-disable-next-line actual/theme-token-roles
               backgroundColor: theme.errorText,
+              // oxlint-disable-next-line actual/no-color-literals
               boxShadow: '0 0 6px rgba(0, 0, 0, .20)',
             }}
           />
