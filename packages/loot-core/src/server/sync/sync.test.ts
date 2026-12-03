@@ -2,6 +2,8 @@
 import { getClock, Timestamp } from '@actual-app/crdt';
 
 import * as db from '#server/db';
+import { app } from '#server/main-app';
+import { runMutator } from '#server/mutators';
 import * as prefs from '#server/prefs';
 import * as sheet from '#server/sheet';
 import * as mockSyncServer from '#server/tests/mockSyncServer';
@@ -17,7 +19,6 @@ import {
   receiveMessages,
   sendMessages,
   setSyncingMode,
-  splitIntoSyncBatches,
   SYNC_BATCH_MAX_BYTES,
 } from './index';
 
@@ -33,6 +34,50 @@ afterEach(() => {
 });
 
 describe('Sync', () => {
+  it('emits a local applied event before the mutation completes', async () => {
+    const order: string[] = [];
+
+    const onSync = event => {
+      if (
+        event.type === 'applied' &&
+        event.requestId === 'origin-order-check'
+      ) {
+        order.push('applied');
+      }
+    };
+
+    app.events.on('sync', onSync);
+
+    try {
+      await runMutator(
+        async () => {
+          await sendMessages([
+            {
+              dataset: 'transactions',
+              row: 'origin-order-transaction',
+              column: 'amount',
+              value: 3200,
+              timestamp: Timestamp.send(),
+            },
+          ]);
+
+          order.push('mutation-complete');
+        },
+        { requestId: 'origin-order-check' },
+      );
+
+      order.push('handler-returned');
+
+      expect(order).toEqual([
+        'applied',
+        'mutation-complete',
+        'handler-returned',
+      ]);
+    } finally {
+      app.events.off('sync', onSync);
+    }
+  });
+
   it('should send messages to the server', async () => {
     void prefs.loadPrefs();
     void prefs.savePrefs({ groupId: 'group' });
@@ -152,10 +197,26 @@ describe('Sync', () => {
       lastSyncedTimestamp: getClock().timestamp.toString(),
     });
 
+    // Another client syncs while the batches are being sent; only a
+    // later batch's response can return this message
+    const later = {
+      dataset: 'transactions',
+      row: 'later',
+      column: 'amount',
+      value: 'N:200',
+      timestamp: Timestamp.parse(
+        '2018-11-13T13:21:00.000Z-0000-0000testinguuid3',
+      ),
+    };
     const originalHandler = mockSyncServer.handlers['/sync/sync'];
     const requestSizes: number[] = [];
-    mockSyncServer.handlers['/sync/sync'] = (data: Uint8Array) => {
+    mockSyncServer.handlers['/sync/sync'] = async (data: Uint8Array) => {
       requestSizes.push(data.length);
+      if (requestSizes.length === 3) {
+        await originalHandler(
+          await encoder.encode('group', 'client', Timestamp.zero, [later]),
+        );
+      }
       return originalHandler(data);
     };
 
@@ -163,17 +224,19 @@ describe('Sync', () => {
       const result = await fullSync();
       if (isError(result)) throw result.error;
 
-      expect(result.messages.map(msg => msg.row)).toEqual(['other']);
+      expect(result.messages.map(msg => msg.row)).toEqual(['other', 'later']);
     } finally {
       mockSyncServer.handlers['/sync/sync'] = originalHandler;
     }
 
-    expect(mockSyncServer.getMessages().length).toBe(7);
-    expect(mockSyncServer.getClock().merkle.hash).toBe(getClock().merkle.hash);
-    expect(requestSizes.length).toBeGreaterThan(2);
+    // One empty request, then the 6 messages in 3 batches. Any further
+    // request would be a merkle retry fetching a dropped response.
+    expect(requestSizes.length).toBe(4);
     for (const size of requestSizes) {
       expect(size).toBeLessThan(SYNC_BATCH_MAX_BYTES + 1024 * 1024);
     }
+    expect(mockSyncServer.getMessages().length).toBe(8);
+    expect(mockSyncServer.getClock().merkle.hash).toBe(getClock().merkle.hash);
   });
 
   it('should sync multiple clients', async () => {
@@ -575,45 +638,5 @@ describe('Sync account balance cells', () => {
     expect(recomputed).toContain('__global!onbudget-accounts-balance');
     expect(recomputed).toContain('__global!account-group-balance-g1-on');
     expect(recomputed).not.toContain('__global!balance-acct1');
-  });
-});
-
-describe('splitIntoSyncBatches', () => {
-  function message(value: string) {
-    return {
-      dataset: 'notes',
-      row: 'row',
-      column: 'note',
-      value,
-      timestamp: Timestamp.zero,
-    };
-  }
-
-  it('returns one empty batch when there is nothing to send', () => {
-    expect(splitIntoSyncBatches([])).toEqual([[]]);
-  });
-
-  it('keeps small syncs in a single batch', () => {
-    const messages = [message('S:a'), message('S:b'), message('S:c')];
-    expect(splitIntoSyncBatches(messages)).toEqual([messages]);
-  });
-
-  it('splits messages once a batch reaches the size limit', () => {
-    const messages = [
-      message('S:' + 'a'.repeat(400)),
-      message('S:' + 'b'.repeat(400)),
-      message('S:' + 'c'.repeat(400)),
-    ];
-    // ~500 bytes each with overhead, so two fit in 1200 bytes but not three
-    const batches = splitIntoSyncBatches(messages, 1200);
-
-    expect(batches).toEqual([[messages[0], messages[1]], [messages[2]]]);
-  });
-
-  it('puts a message larger than the limit in a batch of its own', () => {
-    const messages = [message('S:small'), message('S:' + 'x'.repeat(2000))];
-    const batches = splitIntoSyncBatches(messages, 1000);
-
-    expect(batches).toEqual([[messages[0]], [messages[1]]]);
   });
 });

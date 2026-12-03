@@ -18,7 +18,11 @@ import {
 import * as db from '#server/db';
 import { PostError, SyncError } from '#server/errors';
 import { app } from '#server/main-app';
-import { flushRunningMutators, runMutator } from '#server/mutators';
+import {
+  flushRunningMutators,
+  getCurrentMutatorRequestId,
+  runMutator,
+} from '#server/mutators';
 import { postBinary } from '#server/post';
 import * as prefs from '#server/prefs';
 import { getServer } from '#server/server-config';
@@ -618,11 +622,16 @@ async function _applyMessages(messages: Message[], isReceived = false) {
   const tables = getTablesFromMessages(
     messages.filter(msg => !msg.old && !deferredMessages.has(msg)),
   );
+
+  // Remote messages do not originate from a local tab request.
+  const requestId = isReceived ? undefined : getCurrentMutatorRequestId();
+
   app.events.emit('sync', {
     type: 'applied',
     tables,
     data: newData,
     prevData: oldData,
+    ...(requestId ? { requestId } : {}),
   });
 
   if (deferredMessages.size > 0) {
@@ -762,51 +771,38 @@ export async function sendMessages(messages: Message[]) {
   }
 }
 
-// Upper bound on the estimated size of the messages in one sync request.
-// Well below the server's default 20MB limit to leave room for encoding
-// and encryption overhead.
+// The server rejects sync requests over 20MB by default, so large
+// uploads are split into batches of roughly this size
 export const SYNC_BATCH_MAX_BYTES = 4 * 1024 * 1024;
 
-// Rough per-message overhead on the wire: timestamp, protobuf framing
-// and the encryption envelope (iv + auth tag) when the file is encrypted
+// Generous allowance for the timestamp, protobuf framing and encryption
 const SYNC_MESSAGE_OVERHEAD_BYTES = 100;
 
-function estimateMessageSize(msg: Message): number {
-  const value = msg.value == null ? '' : String(msg.value);
+function estimateMessageSize({ dataset, row, column, value }: Message) {
   return (
-    msg.dataset.length +
-    msg.row.length +
-    msg.column.length +
-    value.length +
+    Buffer.byteLength(dataset) +
+    Buffer.byteLength(row) +
+    Buffer.byteLength(column) +
+    Buffer.byteLength(String(value ?? '')) +
     SYNC_MESSAGE_OVERHEAD_BYTES
   );
 }
 
-/**
- * Split messages into batches small enough for a single sync request.
- * Always returns at least one batch, so a sync with nothing to send still
- * makes one request to fetch the server's messages.
- */
-export function splitIntoSyncBatches(
-  messages: Message[],
-  maxBytes: number = SYNC_BATCH_MAX_BYTES,
-): Message[][] {
-  const batches: Message[][] = [];
-  let current: Message[] = [];
-  let currentSize = 0;
-
+// Always returns at least one batch so that a sync with nothing to send
+// still fetches the server's messages. A message over the limit gets a
+// batch of its own.
+function splitIntoSyncBatches(messages: Message[]): Message[][] {
+  const batches: Message[][] = [[]];
+  let size = 0;
   for (const msg of messages) {
-    const size = estimateMessageSize(msg);
-    if (current.length > 0 && currentSize + size > maxBytes) {
-      batches.push(current);
-      current = [];
-      currentSize = 0;
+    const msgSize = estimateMessageSize(msg);
+    if (size > 0 && size + msgSize > SYNC_BATCH_MAX_BYTES) {
+      batches.push([]);
+      size = 0;
     }
-    current.push(msg);
-    currentSize += size;
+    batches[batches.length - 1].push(msg);
+    size += msgSize;
   }
-
-  batches.push(current);
   return batches;
 }
 
@@ -1017,32 +1013,23 @@ async function _fullSync(
     '(attempt: ' + count + ')',
   );
 
-  // The server caps the size of a sync request (20MB by default), so a
-  // large backlog of messages (e.g. a budget imported into a fresh
-  // server, which has to upload its whole history) is sent in batches.
-  // The first batch asks for everything the server has since `since`;
-  // later batches only ask for what is newer than our clock, since the
-  // older messages already came back with the first batch. Anything
-  // missed in between is caught by the merkle diff below.
   const batches = splitIntoSyncBatches(messages);
   const serverMessages = new Map<string, Message>();
-  let res: Awaited<ReturnType<typeof encoder.decode>>;
+  let serverMerkle;
 
-  for (let i = 0; i < batches.length; i++) {
-    const batchSince = i === 0 ? since : currentTime;
+  for (const [i, batch] of batches.entries()) {
+    if (batches.length > 1) {
+      logger.info(`Sending sync batch ${i + 1}/${batches.length}`);
+    }
+
+    // Later batches only fetch messages newer than the snapshot; older ones
+    // came back with the first batch or are caught by the merkle diff below
     const buffer = await encoder.encode(
       groupId,
       cloudFileId,
-      batchSince,
-      batches[i],
+      i === 0 ? since : currentTime,
+      batch,
     );
-
-    if (batches.length > 1) {
-      logger.info(
-        `Sending sync batch ${i + 1}/${batches.length}`,
-        batches[i].length,
-      );
-    }
 
     const resBuffer = await postBinary(
       getServer().SYNC_SERVER + '/sync',
@@ -1058,14 +1045,14 @@ async function _fullSync(
       return [];
     }
 
-    res = await encoder.decode(resBuffer);
-
-    for (const msg of res.messages) {
+    const batchRes = await encoder.decode(resBuffer);
+    for (const msg of batchRes.messages) {
       serverMessages.set(msg.timestamp.toString(), msg);
     }
+    serverMerkle = batchRes.merkle;
   }
 
-  res = { ...res, messages: [...serverMessages.values()] };
+  const res = { messages: [...serverMessages.values()], merkle: serverMerkle };
 
   logger.info('Got messages from server', res.messages.length);
 
