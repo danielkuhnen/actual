@@ -17,6 +17,9 @@
   --fiwell-green-hover: #2d8d79;
   --fiwell-green-disabled: #67ab99;
 
+  /* Actual derives its accent shades (hover, text, subtle) from this */
+  --color-accent: var(--palette-navy700);
+
   --color-pageBackground: var(--fiwell-beige100);
   --color-pageBackgroundModalActive: var(--palette-navy200);
   --color-pageBackgroundTopLeft: var(--fiwell-beige100);

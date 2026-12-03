@@ -1,17 +1,17 @@
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import { theme } from '@actual-app/components/theme';
+import {
+  darkThemeCss,
+  deriveAccentCss,
+  lightThemeCss,
+  midnightThemeCss,
+} from '@actual-app/components/themes';
 
-// Vitest does not load CSS, so read the theme files from disk.
-const require = createRequire(path.join(__dirname, 'fiwell.test.ts'));
-
-function readCss(specifier: string) {
-  return readFileSync(require.resolve(specifier), 'utf8');
-}
-
+// Vitest does not load CSS, so read fiwell.css from disk.
 const fiwellCss = readFileSync(path.join(__dirname, 'fiwell.css'), 'utf8');
+const derivedCss = deriveAccentCss('light', fiwellCss) ?? '';
 
 function declaredTokens(css: string) {
   return new Set(
@@ -27,11 +27,11 @@ function referencedTokens(values: string[]) {
 
 describe('Fiwell theme', () => {
   it('sets every color token an Actual theme has', () => {
-    const fiwellTokens = declaredTokens(fiwellCss);
+    const fiwellTokens = declaredTokens(`${fiwellCss}\n${derivedCss}`);
     const actualTokens = new Set([
-      ...declaredTokens(readCss('@actual-app/components/themes/light.css')),
-      ...declaredTokens(readCss('@actual-app/components/themes/dark.css')),
-      ...declaredTokens(readCss('@actual-app/components/themes/midnight.css')),
+      ...declaredTokens(lightThemeCss),
+      ...declaredTokens(darkThemeCss),
+      ...declaredTokens(midnightThemeCss),
       ...referencedTokens(Object.values(theme)),
     ]);
 

@@ -680,8 +680,13 @@ type CustomThemeCssOptions = {
   onError?: (label: string, error: unknown) => void;
 };
 
+// The theme Actual derives accent shades against. Fiwell is a light theme,
+// so a custom theme on top of it derives against Actual's light theme.
 function toBaseTheme(value: string | undefined) {
-  return value !== undefined && isBaseTheme(value) ? value : undefined;
+  if (value === undefined || !isBaseTheme(value)) {
+    return undefined;
+  }
+  return value === 'fiwell' ? 'light' : value;
 }
 
 function inColorScheme(scheme: 'light' | 'dark', css: string | null) {
