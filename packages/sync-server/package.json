@@ -1,6 +1,6 @@
 {
   "name": "@actual-app/sync-server",
-  "version": "26.11.0",
+  "version": "26.12.0",
   "description": "actual syncing server",
   "license": "MIT",
   "repository": {
@@ -18,7 +18,7 @@
   ],
   "type": "module",
   "imports": {
-    "#db": "./src/db.js",
+    "#db": "./src/db.ts",
     "#account-db": "./src/account-db.js",
     "#load-config": "./src/load-config.js",
     "#migrations": "./src/migrations.ts",
