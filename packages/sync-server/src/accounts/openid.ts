@@ -79,7 +79,7 @@ export async function bootstrapOpenId(configParameter: ConfigParameter) {
   return {};
 }
 
-async function setupOpenIdClient(configParameter) {
+export async function setupOpenIdClient(configParameter) {
   const issuer =
     typeof configParameter.issuer === 'string'
       ? await Issuer.discover(configParameter.issuer)

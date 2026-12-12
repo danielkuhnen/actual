@@ -21,8 +21,9 @@ import { closeBudget } from '#budgetfiles/budgetfilesSlice';
 import { useMetadataPref } from '#hooks/useMetadataPref';
 import { useNavigate } from '#hooks/useNavigate';
 import { useDispatch, useSelector } from '#redux';
-import { getUserData, signOut } from '#users/usersSlice';
+import { getUserData } from '#users/usersSlice';
 
+import { signOutEverywhere } from './manager/subscribe/openIdAutoLogin';
 import { PrivacyFilter } from './PrivacyFilter';
 import { useMultiuserEnabled, useServerURL } from './ServerContext';
 
@@ -102,7 +103,8 @@ export function LoggedInUser({ hideIfNoServer, style }: LoggedInUserProps) {
         void navigate('/');
         break;
       case 'sign-out':
-        void dispatch(signOut());
+        // Fiwell: also ends the OpenID provider's session
+        void dispatch(signOutEverywhere());
         break;
       case 'config-server':
         await onCloseBudget();
