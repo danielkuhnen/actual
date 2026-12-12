@@ -18,6 +18,7 @@ import { getLatestAppVersion } from '#app/appSlice';
 import { closeBudget } from '#budgetfiles/budgetfilesSlice';
 import { Link } from '#components/common/Link';
 import { Checkbox, FormField, FormLabel } from '#components/forms';
+import { SignOutButton } from '#components/manager/subscribe/SignOutButton';
 import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
 import { MobilePageHeader, Page } from '#components/Page';
 import { useServerURL, useServerVersion } from '#components/ServerContext';
@@ -269,6 +270,8 @@ export function SettingsIndex() {
           </Button>
         </View>
         <SettingsNav />
+        {/* Fiwell: see SignOutButton.tsx */}
+        <SignOutButton />
       </View>
     </Page>
   );

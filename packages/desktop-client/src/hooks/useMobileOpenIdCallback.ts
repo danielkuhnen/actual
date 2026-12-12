@@ -7,7 +7,7 @@ import { useNavigate } from './useNavigate';
 
 /**
  * Inside the iOS and Android apps, OpenID sign-in happens in the system
- * browser and comes back through the app's `actualbudget://` URL scheme
+ * browser and comes back through the app's `fiwell://` URL scheme
  * (declared in Info.plist and AndroidManifest.xml). Route that callback to
  * the in-app /openid-cb page, which writes the token and finishes the login.
  * Capacitor holds the event until a listener is attached, so this also

@@ -258,7 +258,7 @@ describe('/link', () => {
     const res = await request(app).get('/link/app');
 
     expect(res.status).toBe(200);
-    expect(res.text).toContain('actualbudget://localhost');
+    expect(res.text).toContain('fiwell://localhost');
     expect(res.text).not.toContain('window.close()');
   });
 });
