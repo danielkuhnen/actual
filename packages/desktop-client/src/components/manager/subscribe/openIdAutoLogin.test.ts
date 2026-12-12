@@ -1,4 +1,4 @@
-import { isPasswordLoginRequested } from './openIdAutoLogin';
+import { getPostLogoutUrl, isPasswordLoginRequested } from './openIdAutoLogin';
 
 describe('isPasswordLoginRequested', () => {
   it.each([
@@ -21,5 +21,27 @@ describe('isPasswordLoginRequested', () => {
     { hash: '', search: '?error=senha' },
   ])('goes to the OpenID provider for "$search$hash"', location => {
     expect(isPasswordLoginRequested(location)).toBe(false);
+  });
+});
+
+describe('getPostLogoutUrl', () => {
+  it('sends the browser to the server welcome page', () => {
+    expect(
+      getPostLogoutUrl({
+        serverUrl: 'https://fiwell.example',
+        appOrigin: 'https://fiwell.example',
+        isNativeMobileApp: false,
+      }),
+    ).toBe('https://fiwell.example/openid/welcome');
+  });
+
+  it('sends the mobile apps back to their own login page', () => {
+    expect(
+      getPostLogoutUrl({
+        serverUrl: 'https://fiwell.example',
+        appOrigin: 'capacitor://localhost',
+        isNativeMobileApp: true,
+      }),
+    ).toBe('capacitor://localhost/login');
   });
 });

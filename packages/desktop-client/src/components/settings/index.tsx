@@ -46,6 +46,7 @@ import { SettingsNav } from './SettingsNav';
 import { SettingsPageTitle } from './SettingsPageTitle';
 import { SettingsRow } from './SettingsRow';
 import { SidebarSettings } from './SidebarSettings';
+import { SignOutButton } from './SignOutButton';
 import { ThemeSettings } from './Themes';
 
 function About() {
@@ -269,6 +270,7 @@ export function SettingsIndex() {
           </Button>
         </View>
         <SettingsNav />
+        <SignOutButton />
       </View>
     </Page>
   );
