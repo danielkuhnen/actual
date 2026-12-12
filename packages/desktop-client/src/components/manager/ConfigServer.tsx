@@ -21,6 +21,7 @@ import { useNavigate } from '#hooks/useNavigate';
 import { saveGlobalPrefs } from '#prefs/prefsSlice';
 import { useDispatch, useSelector } from '#redux';
 import { loggedIn, signOut } from '#users/usersSlice';
+import { getAppDefaultServerUrl } from '#util/fiwellServer';
 
 import { Title } from './subscribe/common';
 
@@ -289,7 +290,7 @@ export function ConfigServer() {
   const userData = useSelector(state => state.user.data);
   const currentUrl = useServerURL();
   const setServerUrl = useSetServerURL();
-  const [url, setUrl] = useState(currentUrl);
+  const [url, setUrl] = useState(currentUrl || getAppDefaultServerUrl());
   const [prevCurrentUrl, setPrevCurrentUrl] = useState(currentUrl);
   if (currentUrl !== prevCurrentUrl) {
     setPrevCurrentUrl(currentUrl);
