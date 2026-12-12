@@ -3,8 +3,8 @@
   Fiwell: the welcome page that phones see instead of the app when nobody is
   signed in. Served by the sync-server (accounts/openid-login-redirect.ts) for
   / and /login and at /openid/welcome. Static on purpose: no script, so it
-  shows at once and needs nothing from the app. Colours and shapes follow the
-  Auth0 login page that "Continuar" leads to.
+  shows at once and needs nothing from the app. "Continuar" leads to the Auth0
+  login page. Colours: the Fiwell site's black (#312f2e), its green and beige.
 -->
 <html lang="pt-BR">
   <head>
@@ -13,162 +13,202 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#f1f0f0" />
     <title>Fiwell</title>
-    <link rel="icon" href="/favicon.ico" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <style>
       :root {
-        --page: #f1f0f0;
-        --surface: #ffffff;
-        --ink: #1e212a;
-        --muted: #65676e;
-        --primary: #35a18a;
-        --primary-pressed: #2d8d79;
-        --focus: rgba(53, 161, 138, 0.35);
+        --bg: linear-gradient(180deg, #f1f0f0 0%, #f6f5f3 55%, #ffffff 100%);
+        --ink: #312f2e;
+        --accent: #35a18a;
+        --logo-filter: none;
+        --glow: radial-gradient(
+          circle,
+          rgba(227, 195, 157, 0.6) 0%,
+          rgba(227, 195, 157, 0.22) 42%,
+          transparent 68%
+        );
+        --button-bg: #312f2e;
+        --button-ink: #ffffff;
+        --button-shadow: 0 12px 28px rgba(49, 47, 46, 0.22);
+        --arrow-bg: #35a18a;
       }
-
       * {
         box-sizing: border-box;
       }
-
       html,
       body {
         margin: 0;
         min-height: 100%;
       }
-
       body {
         min-height: 100vh;
         min-height: 100dvh;
         display: flex;
         flex-direction: column;
-        background: var(--surface);
+        background: var(--bg);
         color: var(--ink);
         font-family:
           -apple-system, BlinkMacSystemFont, Roboto, Helvetica, sans-serif;
-        font-size: 16px;
-        line-height: 1.5;
         -webkit-font-smoothing: antialiased;
-        -webkit-text-size-adjust: 100%;
+        overflow-x: hidden;
       }
-
-      .hero {
-        display: flex;
-        flex: 1 1 auto;
-        align-items: center;
-        justify-content: center;
-        min-height: 200px;
-        padding: 24px 0 52px;
-        background: var(--page);
+      .top {
+        padding: max(20px, env(safe-area-inset-top)) 24px 0;
       }
-
-      .hero img {
-        width: min(72%, 320px);
-        height: auto;
-      }
-
-      .sheet {
-        position: relative;
-        flex: 0 0 auto;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        margin-top: -28px;
-        padding: 36px 28px max(28px, env(safe-area-inset-bottom));
-        background: var(--surface);
-        border-radius: 28px 28px 0 0;
-        text-align: center;
-      }
-
       .logo {
         display: block;
-        height: 48px;
+        height: 30px;
         width: auto;
-        margin: 0 0 16px;
+        filter: var(--logo-filter);
       }
-
-      .tagline {
-        margin: 0;
-        max-width: 30ch;
-        color: var(--muted);
-        font-size: 18px;
-        line-height: 1.4;
-      }
-
-      .actions {
-        align-self: stretch;
+      .hero {
+        position: relative;
+        flex: 1 1 auto;
         display: flex;
-        flex-direction: column;
         align-items: center;
-        margin-top: auto;
-        padding-top: 36px;
+        justify-content: center;
+        min-height: 220px;
       }
-
+      .glow {
+        position: absolute;
+        width: min(110vw, 520px);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: var(--glow);
+      }
+      .vault {
+        position: relative;
+        width: min(70vw, 300px);
+        height: auto;
+        animation: float 6s ease-in-out infinite;
+      }
+      .bottom {
+        padding: 0 24px max(28px, env(safe-area-inset-bottom));
+      }
+      h1 {
+        margin: 0 0 28px;
+        max-width: 12em;
+        font-size: 28px;
+        font-weight: 700;
+        line-height: 1.1;
+        letter-spacing: -0.025em;
+        animation: rise 0.6s 0.1s ease-out both;
+      }
+      .accent {
+        color: var(--accent);
+      }
       .button {
         display: flex;
         align-items: center;
-        justify-content: center;
-        width: 100%;
-        height: 52px;
-        border: 1px solid var(--primary);
+        justify-content: space-between;
+        height: 58px;
+        padding: 0 10px 0 26px;
         border-radius: 9999px;
-        background: var(--primary);
-        color: #ffffff;
-        font-size: 16px;
+        background: var(--button-bg);
+        color: var(--button-ink);
+        font-size: 17px;
         font-weight: 600;
         text-decoration: none;
+        box-shadow: var(--button-shadow);
+        animation: rise 0.6s 0.25s ease-out both;
         -webkit-tap-highlight-color: transparent;
       }
-
       .button:active {
-        background: var(--primary-pressed);
-        border-color: var(--primary-pressed);
+        transform: scale(0.98);
       }
-
-      .button:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 4px var(--focus);
+      .arrow {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--arrow-bg);
       }
-
-      /* Wider screens (tablets, a phone on its side): the same layout as the
-         Auth0 page, a card on the right over the full background. */
-      @media (min-width: 720px) and (min-height: 520px) {
+      @keyframes float {
+        0%,
+        100% {
+          transform: translateY(0);
+        }
+        50% {
+          transform: translateY(-10px);
+        }
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(14px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      /* Wider screens (tablets, a phone on its side): vault on the left, text
+         and button on the right. */
+      @media (min-width: 720px) and (min-height: 500px) {
         body {
-          justify-content: center;
-          align-items: flex-end;
-          padding: 80px;
-          background: var(--page) url('/fiwell/background-login.webp') center /
-            cover no-repeat;
+          display: grid;
+          grid-template-columns: 1fr minmax(320px, 440px);
+          grid-template-rows: auto 1fr;
+          column-gap: 48px;
+          padding: 0 64px;
         }
-
+        .top {
+          grid-column: 1 / -1;
+          padding: max(28px, env(safe-area-inset-top)) 0 0;
+        }
         .hero {
-          display: none;
+          grid-row: 2;
         }
-
-        .sheet {
-          flex: 0 0 auto;
-          width: 400px;
-          margin: 0;
-          padding: 40px;
-          border-radius: 5px;
-          box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
+        .bottom {
+          grid-row: 2;
+          align-self: center;
+          padding: 0 0 48px;
+        }
+        .vault {
+          width: min(34vw, 400px);
+        }
+        h1 {
+          font-size: 36px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .vault,
+        h1,
+        .button {
+          animation: none;
         }
       }
     </style>
   </head>
   <body>
-    <div class="hero">
-      <img src="/fiwell/cofre.webp" alt="" width="560" height="513" />
-    </div>
-    <main class="sheet">
+    <header class="top">
       <img class="logo" src="/fiwell/logo-fiwell.svg" alt="Fiwell" />
-      <p class="tagline">
-        Simplificando suas finanças para uma vida mais leve.
-      </p>
-      <div class="actions">
-        <a class="button" href="/openid/start">Continuar</a>
-      </div>
+    </header>
+    <div class="hero">
+      <div class="glow"></div>
+      <img class="vault" src="/fiwell/cofre.webp" alt="" />
+    </div>
+    <main class="bottom">
+      <h1>
+        Simplificando suas finanças para uma
+        <span class="accent">vida mais leve.</span>
+      </h1>
+      <a class="button" href="/openid/start"
+        >Continuar<span class="arrow"
+          ><svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 12h14M13 6l6 6-6 6" /></svg></span
+      ></a>
     </main>
   </body>
 </html>
