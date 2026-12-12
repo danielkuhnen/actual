@@ -1,0 +1,174 @@
+<!doctype html>
+<!--
+  Fiwell: the welcome page that phones see instead of the app when nobody is
+  signed in. Served by the sync-server (accounts/openid-login-redirect.ts) for
+  / and /login and at /openid/welcome. Static on purpose: no script, so it
+  shows at once and needs nothing from the app. Colours and shapes follow the
+  Auth0 login page that "Continuar" leads to.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Fiwell</title>
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <style>
+      :root {
+        --page: #f1f0f0;
+        --surface: #ffffff;
+        --ink: #1e212a;
+        --muted: #65676e;
+        --primary: #35a18a;
+        --primary-pressed: #2d8d79;
+        --focus: rgba(53, 161, 138, 0.35);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+
+      body {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        background: var(--surface);
+        color: var(--ink);
+        font-family:
+          -apple-system, BlinkMacSystemFont, Roboto, Helvetica, sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        -webkit-text-size-adjust: 100%;
+      }
+
+      .hero {
+        display: flex;
+        flex: 1 1 auto;
+        align-items: center;
+        justify-content: center;
+        min-height: 200px;
+        padding: 24px 0 52px;
+        background: var(--page);
+      }
+
+      .hero img {
+        width: min(72%, 320px);
+        height: auto;
+      }
+
+      .sheet {
+        position: relative;
+        flex: 0 0 auto;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin-top: -28px;
+        padding: 36px 28px max(28px, env(safe-area-inset-bottom));
+        background: var(--surface);
+        border-radius: 28px 28px 0 0;
+        text-align: center;
+      }
+
+      .logo {
+        display: block;
+        height: 48px;
+        width: auto;
+        margin: 0 0 16px;
+      }
+
+      .tagline {
+        margin: 0;
+        max-width: 30ch;
+        color: var(--muted);
+        font-size: 18px;
+        line-height: 1.4;
+      }
+
+      .actions {
+        align-self: stretch;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin-top: auto;
+        padding-top: 36px;
+      }
+
+      .button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 52px;
+        border: 1px solid var(--primary);
+        border-radius: 9999px;
+        background: var(--primary);
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 600;
+        text-decoration: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .button:active {
+        background: var(--primary-pressed);
+        border-color: var(--primary-pressed);
+      }
+
+      .button:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 4px var(--focus);
+      }
+
+      /* Wider screens (tablets, a phone on its side): the same layout as the
+         Auth0 page, a card on the right over the full background. */
+      @media (min-width: 720px) and (min-height: 520px) {
+        body {
+          justify-content: center;
+          align-items: flex-end;
+          padding: 80px;
+          background: var(--page) url('/fiwell/background-login.webp') center /
+            cover no-repeat;
+        }
+
+        .hero {
+          display: none;
+        }
+
+        .sheet {
+          flex: 0 0 auto;
+          width: 400px;
+          margin: 0;
+          padding: 40px;
+          border-radius: 5px;
+          box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="hero">
+      <img src="/fiwell/cofre.webp" alt="" width="560" height="513" />
+    </div>
+    <main class="sheet">
+      <img class="logo" src="/fiwell/logo-fiwell.svg" alt="Fiwell" />
+      <p class="tagline">
+        Simplificando suas finanças para uma vida mais leve.
+      </p>
+      <div class="actions">
+        <a class="button" href="/openid/start">Continuar</a>
+      </div>
+    </main>
+  </body>
+</html>

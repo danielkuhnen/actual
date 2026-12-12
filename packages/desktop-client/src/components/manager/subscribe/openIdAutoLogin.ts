@@ -1,9 +1,13 @@
-// Fiwell: logged-out visitors of the web app go straight to the OpenID
-// provider's own login page (Auth0, with the Fiwell logo and background)
-// instead of Actual's "Sign in with OpenID" screen, as Fiwell v1 did.
-// `/login#senha` (or `/login#password`) still shows Actual's screen, with the
-// password form selected. Signing out also ends the provider's session;
-// otherwise the login page would sign the person straight back in.
+// Fiwell: logged-out visitors of the web app never see Actual's "Sign in with
+// OpenID" screen. They go to the server's /openid/welcome, which shows
+// Fiwell's welcome page on phones and the provider's own login page (Auth0)
+// on computers (see sync-server accounts/openid-login-redirect.ts). The
+// server already does this for page loads of / and /login; this file does it
+// when the app itself is loaded (it is cached for offline use), and keeps the
+// `fiwell_signed_in` cookie that tells the server someone is signed in on
+// this browser. `/login?senha` or `/login#senha` (or `password`) still shows
+// Actual's screen, with the password form selected. Signing out also ends the
+// provider's session, then lands on /openid/welcome.
 // Kept in its own file to ease upstream syncs.
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
@@ -15,11 +19,16 @@ import * as Platform from '@actual-app/core/shared/platform';
 import {
   useAvailableLoginMethods,
   useLoginMethod,
+  useSetServerURL,
 } from '#components/ServerContext';
-import { createAppAsyncThunk } from '#redux';
+import { createAppAsyncThunk, useSelector } from '#redux';
 import { signOut } from '#users/usersSlice';
 
-const PASSWORD_LOGIN_HASHES = ['#senha', '#password'];
+const PASSWORD_LOGIN_WORDS = ['senha', 'password'];
+// Read by the server, see accounts/openid-login-redirect.ts. Only a hint that
+// someone is signed in here, never a credential.
+const SIGNED_IN_COOKIE = 'fiwell_signed_in';
+const ONE_YEAR_IN_SECONDS = 365 * 24 * 60 * 60;
 
 // Set by signOutEverywhere for the rest of this page load:
 // - leaving: the browser is on its way to the provider's logout page, so the
@@ -28,8 +37,13 @@ const PASSWORD_LOGIN_HASHES = ['#senha', '#password'];
 //   shows Actual's screen instead of signing the person back in.
 let autoLoginState: 'allowed' | 'leaving' | 'blocked' = 'allowed';
 
-export function isPasswordLoginRequested(hash: string) {
-  return PASSWORD_LOGIN_HASHES.includes(hash.toLowerCase());
+type PageLocation = { hash: string; search: string };
+
+export function isPasswordLoginRequested({ hash, search }: PageLocation) {
+  const params = new URLSearchParams(search);
+  return PASSWORD_LOGIN_WORDS.some(
+    word => hash.toLowerCase() === `#${word}` || params.has(word),
+  );
 }
 
 // The desktop and mobile apps sign in through the system browser; opening it
@@ -38,15 +52,38 @@ function isWebBrowser() {
   return !isElectron() && !Platform.isNativeMobileApp;
 }
 
+function setSignedInCookie(isSignedIn: boolean) {
+  const maxAge = isSignedIn ? ONE_YEAR_IN_SECONDS : 0;
+  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${SIGNED_IN_COOKIE}=1; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+}
+
+// Keeps the cookie while someone is signed in, so that the server serves the
+// app instead of the welcome page or the provider's login.
+export function useSignedInCookie() {
+  const userData = useSelector(state => state.user.data);
+  const isSignedIn =
+    userData != null &&
+    'userId' in userData &&
+    !!userData.userId &&
+    !userData.tokenExpired;
+
+  useEffect(() => {
+    if (isSignedIn && isWebBrowser()) {
+      setSignedInCookie(true);
+    }
+  }, [isSignedIn]);
+}
+
 // The login method the login page starts on: the server's active one, or the
-// password form for `/login#senha`.
+// password form for `/login?senha`.
 export function useInitialLoginMethod() {
   const location = useLocation();
   const loginMethods = useAvailableLoginMethods();
   const activeMethod = useLoginMethod();
 
   if (
-    isPasswordLoginRequested(location.hash) &&
+    isPasswordLoginRequested(location) &&
     loginMethods.some(method => method.method === 'password')
   ) {
     return 'password';
@@ -54,17 +91,47 @@ export function useInitialLoginMethod() {
   return activeMethod;
 }
 
+// The server sends a logged-out browser to the provider before the app has
+// ever run there, so the app can meet its server for the first time on the
+// way back (/openid-cb). Remember the server as the login page would have.
+// Returns true once the server is known.
+export function useServerKnownAfterOpenIdLogin() {
+  const setServerURL = useSetServerURL();
+  const [isServerKnown, setIsServerKnown] = useState(false);
+
+  useEffect(() => {
+    let isCancelled = false;
+    void (async () => {
+      const url = await send('get-server-url');
+      const didBootstrap = await send('get-did-bootstrap');
+      if (url == null && !didBootstrap && isWebBrowser() && !isCancelled) {
+        await setServerURL(window.location.origin, { validate: false });
+      }
+      if (!isCancelled) {
+        setIsServerKnown(true);
+      }
+    })();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [setServerURL]);
+
+  return isServerKnown;
+}
+
+async function getServerUrl() {
+  const serverUrl = await send('get-server-url');
+  return (serverUrl || window.location.origin).replace(/\/$/, '');
+}
+
 type UseOpenIdAutoLoginArgs = {
   checked: boolean;
-  setError: (error: string) => void;
 };
 
 // Returns true while the login page should show only a spinner, because the
-// browser is being sent to the provider.
-export function useOpenIdAutoLogin({
-  checked,
-  setError,
-}: UseOpenIdAutoLoginArgs) {
+// browser is being sent to the welcome page or the provider.
+export function useOpenIdAutoLogin({ checked }: UseOpenIdAutoLoginArgs) {
   const location = useLocation();
   const activeMethod = useLoginMethod();
   const [stateOnMount] = useState(() => autoLoginState);
@@ -76,8 +143,15 @@ export function useOpenIdAutoLogin({
     stateOnMount === 'allowed' &&
     isWebBrowser() &&
     activeMethod === 'openid' &&
-    !isPasswordLoginRequested(location.hash) &&
+    !isPasswordLoginRequested(location) &&
     !new URLSearchParams(location.search).has('error');
+
+  // Whoever sees the login page is not signed in here (any more).
+  useEffect(() => {
+    if (isWebBrowser()) {
+      setSignedInCookie(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!checked || !isWanted || status !== 'pending') {
@@ -97,30 +171,20 @@ export function useOpenIdAutoLogin({
         return;
       }
 
-      const result = await send('subscribe-sign-in', {
-        returnUrl: window.location.origin,
-        loginMethod: 'openid',
-      });
+      const serverUrl = await getServerUrl();
       if (isCancelled) {
         return;
       }
-      const redirectUrl = 'redirectUrl' in result ? result.redirectUrl : null;
-      if ('error' in result || !redirectUrl) {
-        setError(('error' in result && result.error) || 'internal-error');
-        setStatus('off');
-        return;
-      }
-
       setStatus('redirecting');
       // replace(): going back from the provider's page should not land on a
       // page that only redirects again.
-      window.location.replace(redirectUrl);
+      window.location.replace(`${serverUrl}/openid/welcome`);
     })();
 
     return () => {
       isCancelled = true;
     };
-  }, [checked, isWanted, status, setError]);
+  }, [checked, isWanted, status]);
 
   // A page restored from the back/forward cache would keep showing the
   // spinner without redirecting again, so load it afresh.
@@ -138,15 +202,11 @@ export function useOpenIdAutoLogin({
 }
 
 async function getOpenIdLogoutUrl() {
-  const serverUrl = await send('get-server-url');
-  if (!serverUrl) {
-    return null;
-  }
-
   try {
-    const returnUrl = encodeURIComponent(window.location.origin);
+    const serverUrl = await getServerUrl();
+    const returnUrl = encodeURIComponent(`${serverUrl}/openid/welcome`);
     const res = await fetch(
-      `${serverUrl.replace(/\/$/, '')}/openid/logout?returnUrl=${returnUrl}`,
+      `${serverUrl}/openid/logout?returnUrl=${returnUrl}`,
     );
     if (!res.ok) {
       return null;
@@ -160,7 +220,7 @@ async function getOpenIdLogoutUrl() {
 
 // "Sign out" from the user menu: ends the Fiwell session and, for an OpenID
 // session in the browser, the provider's session too. The provider then sends
-// the browser back here, where the login page goes to the provider's login.
+// the browser to /openid/welcome.
 export const signOutEverywhere = createAppAsyncThunk(
   'users/signOutEverywhere',
   async (_, { dispatch, getState }) => {
@@ -176,6 +236,9 @@ export const signOutEverywhere = createAppAsyncThunk(
       autoLoginState = logoutUrl ? 'leaving' : 'blocked';
     }
 
+    if (isWebBrowser()) {
+      setSignedInCookie(false);
+    }
     await dispatch(signOut());
 
     if (logoutUrl) {
