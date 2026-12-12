@@ -5,8 +5,12 @@ import { send } from '@actual-app/core/platform/client/connection';
 import { useDispatch } from '#redux';
 import { loggedIn } from '#users/usersSlice';
 
+import { useServerKnownAfterOpenIdLogin } from './openIdAutoLogin';
+
 export function OpenIdCallback() {
   const dispatch = useDispatch();
+  // Fiwell: see openIdAutoLogin.ts
+  const isServerKnown = useServerKnownAfterOpenIdLogin();
   // Intentionally NO dependency array: the effect re-runs on every render so
   // the token write + login is retried until it succeeds and the manager
   // navigates away from /openid-cb. On a fresh session the first attempt can
@@ -16,7 +20,7 @@ export function OpenIdCallback() {
   // fresh web session, so don't add a dependency array here.
   useEffect(() => {
     const token = new URLSearchParams(window.location.search).get('token');
-    if (!token) {
+    if (!token || !isServerKnown) {
       return;
     }
     void send('subscribe-set-token', { token }).then(() => {

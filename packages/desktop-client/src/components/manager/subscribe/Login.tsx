@@ -316,7 +316,7 @@ export function Login() {
   const { isNarrowWidth } = useResponsive();
 
   const dispatch = useDispatch();
-  // Fiwell: `/login#senha` starts on the password form, see openIdAutoLogin.ts
+  // Fiwell: `/login?senha` starts on the password form, see openIdAutoLogin.ts
   const defaultLoginMethod = useInitialLoginMethod();
   const [method, setMethod] = useState(defaultLoginMethod);
   const [prevDefaultLoginMethod, setPrevDefaultLoginMethod] =
@@ -332,7 +332,7 @@ export function Login() {
   const loginMethodRef = useRef<HTMLButtonElement>(null);
   const [loginMethodMenuOpen, setLoginMethodMenuOpen] = useState(false);
   // Fiwell: go straight to the OpenID provider's login page
-  const isOpenIdAutoLoginPending = useOpenIdAutoLogin({ checked, setError });
+  const isOpenIdAutoLoginPending = useOpenIdAutoLogin({ checked });
 
   useEffect(() => {
     if (checked && !searchParams.has('error')) {
