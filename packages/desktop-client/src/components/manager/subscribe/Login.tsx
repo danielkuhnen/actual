@@ -91,7 +91,7 @@ function PasswordLogin({ setError, dispatch }) {
 
 // Electron and the native mobile apps sign in with the provider in the system
 // browser, so they need a return URL that lands back in the app instead of the
-// web view's own origin. The mobile apps register the `actualbudget://` scheme
+// web view's own origin. The Fiwell mobile apps register the `fiwell://` scheme
 // (see useMobileOpenIdCallback for the receiving side); `localhost` is the host
 // the server accepts for app-local return URLs. Navigating the web view to the
 // provider is what opens the system browser there: Capacitor hands any
@@ -103,7 +103,7 @@ async function getOpenIdReturnUrl() {
     return window.Actual.startOAuthServer();
   }
   if (Platform.isNativeMobileApp) {
-    return 'actualbudget://localhost';
+    return 'fiwell://localhost';
   }
   return window.location.origin;
 }
