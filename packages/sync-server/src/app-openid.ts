@@ -3,6 +3,11 @@ import rateLimit from 'express-rate-limit';
 
 import { disableOpenID, enableOpenID, isAdmin } from './account-db';
 import { isValidRedirectUrl, loginWithOpenIdFinalize } from './accounts/openid';
+import {
+  openIdStartHandler,
+  openIdWelcomeHandler,
+} from './accounts/openid-login-redirect';
+import { openIdLogoutHandler } from './accounts/openid-logout';
 import { checkPassword } from './accounts/password';
 import * as UserService from './services/user-service';
 import {
@@ -111,5 +116,10 @@ app.get('/callback', async (req, res) => {
 
   res.redirect(url);
 });
+
+// Fiwell: see accounts/openid-logout.ts and accounts/openid-login-redirect.ts
+app.get('/logout', openIdLogoutHandler);
+app.get('/start', openIdStartHandler);
+app.get('/welcome', openIdWelcomeHandler);
 
 app.use(errorMiddleware);

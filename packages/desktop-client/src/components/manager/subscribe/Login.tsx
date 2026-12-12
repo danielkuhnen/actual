@@ -19,15 +19,13 @@ import { isElectron } from '@actual-app/core/shared/environment';
 import type { OpenIdConfig } from '@actual-app/core/types/models';
 
 import { Link } from '#components/common/Link';
-import {
-  useAvailableLoginMethods,
-  useLoginMethod,
-} from '#components/ServerContext';
+import { useAvailableLoginMethods } from '#components/ServerContext';
 import { useNavigate } from '#hooks/useNavigate';
 import { useDispatch } from '#redux';
 import { loggedIn } from '#users/usersSlice';
 
 import { Title, useBootstrapped } from './common';
+import { useInitialLoginMethod, useOpenIdAutoLogin } from './openIdAutoLogin';
 import { OpenIdForm } from './OpenIdForm';
 
 function PasswordLogin({ setError, dispatch }) {
@@ -311,7 +309,8 @@ export function Login() {
   const { isNarrowWidth } = useResponsive();
 
   const dispatch = useDispatch();
-  const defaultLoginMethod = useLoginMethod();
+  // Fiwell: `/login?senha` starts on the password form, see openIdAutoLogin.ts
+  const defaultLoginMethod = useInitialLoginMethod();
   const [method, setMethod] = useState(defaultLoginMethod);
   const [prevDefaultLoginMethod, setPrevDefaultLoginMethod] =
     useState(defaultLoginMethod);
@@ -325,6 +324,8 @@ export function Login() {
   const loginMethods = useAvailableLoginMethods();
   const loginMethodRef = useRef<HTMLButtonElement>(null);
   const [loginMethodMenuOpen, setLoginMethodMenuOpen] = useState(false);
+  // Fiwell: go straight to the OpenID provider's login page
+  const isOpenIdAutoLoginPending = useOpenIdAutoLogin({ checked });
 
   useEffect(() => {
     if (checked && !searchParams.has('error')) {
@@ -365,6 +366,10 @@ export function Login() {
 
   if (!checked) {
     return null;
+  }
+
+  if (isOpenIdAutoLoginPending) {
+    return <AnimatedLoading style={{ width: 25, height: 25 }} />;
   }
 
   return (

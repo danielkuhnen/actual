@@ -42,6 +42,7 @@ import { DevelopmentTopBar } from './DevelopmentTopBar';
 import { FatalError } from './FatalError';
 import { FinancesApp } from './FinancesApp';
 import { ManagementApp } from './manager/ManagementApp';
+import { useSignedInCookie } from './manager/subscribe/openIdAutoLogin';
 import { Modals } from './Modals';
 import { SidebarProvider } from './sidebar/SidebarProvider';
 import { UpdateNotification } from './UpdateNotification';
@@ -53,6 +54,8 @@ function AppInner() {
   const { showBoundary: showErrorBoundary } = useErrorBoundary();
   const dispatch = useDispatch();
   const userData = useSelector(state => state.user.data);
+  // Fiwell: see manager/subscribe/openIdAutoLogin.ts
+  useSignedInCookie();
 
   useEffect(() => {
     setI18NextLanguage(null);

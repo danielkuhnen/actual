@@ -8,6 +8,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 
 import { bootstrap } from './account-db';
+import { openIdLoginRedirect } from './accounts/openid-login-redirect';
 import * as accountApp from './app-account';
 import * as adminApp from './app-admin';
 import * as akahuApp from './app-akahu/app-akahu.js';
@@ -160,6 +161,11 @@ app.use((req, res, next) => {
   res.set('Content-Security-Policy', csp);
   next();
 });
+
+// Fiwell: logged-out page loads of / and /login skip the app, see
+// accounts/openid-login-redirect.ts
+app.use(openIdLoginRedirect);
+
 if (isDev) {
   console.log(
     'Running in development mode - Proxying frontend routes to React Dev Server',
