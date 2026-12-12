@@ -8,6 +8,9 @@
 // this browser. `/login?senha` or `/login#senha` (or `password`) still shows
 // Actual's screen, with the password form selected. Signing out also ends the
 // provider's session, then lands on /openid/welcome.
+// The iOS and Android apps have no welcome page: a logged-out app opens the
+// provider's login page right away, inside its own web view, and signing out
+// forgets the provider's session kept in that web view.
 // Kept in its own file to ease upstream syncs.
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
@@ -15,6 +18,7 @@ import { useLocation } from 'react-router';
 import { send } from '@actual-app/core/platform/client/connection';
 import { isElectron } from '@actual-app/core/shared/environment';
 import * as Platform from '@actual-app/core/shared/platform';
+import { CapacitorCookies } from '@capacitor/core';
 
 import {
   useAvailableLoginMethods,
@@ -36,6 +40,10 @@ const ONE_YEAR_IN_SECONDS = 365 * 24 * 60 * 60;
 // - blocked: the provider's session could not be ended, so the login page
 //   shows Actual's screen instead of signing the person back in.
 let autoLoginState: 'allowed' | 'leaving' | 'blocked' = 'allowed';
+// Set when a mobile app signs out: its next sign-in asks the provider for the
+// login form, even if some of the provider's session survived in the web view.
+// In sessionStorage because closing the budget may reload the page.
+const PROVIDER_LOGIN_FORM_KEY = 'fiwell-provider-login-form';
 
 type PageLocation = { hash: string; search: string };
 
@@ -46,10 +54,15 @@ export function isPasswordLoginRequested({ hash, search }: PageLocation) {
   );
 }
 
-// The desktop and mobile apps sign in through the system browser; opening it
-// on its own at launch would be surprising, so they keep the button.
 function isWebBrowser() {
   return !isElectron() && !Platform.isNativeMobileApp;
+}
+
+// The desktop app signs in through the system browser; opening it on its own
+// at launch would be surprising, so it keeps the button. The mobile apps sign
+// in inside their web view (Login.tsx), like the web app.
+function isAutoLoginSupported() {
+  return isWebBrowser() || Platform.isNativeMobileApp;
 }
 
 function setSignedInCookie(isSignedIn: boolean) {
@@ -141,7 +154,7 @@ export function useOpenIdAutoLogin({ checked }: UseOpenIdAutoLoginArgs) {
 
   const isWanted =
     stateOnMount === 'allowed' &&
-    isWebBrowser() &&
+    isAutoLoginSupported() &&
     activeMethod === 'openid' &&
     !isPasswordLoginRequested(location) &&
     !new URLSearchParams(location.search).has('error');
@@ -171,14 +184,20 @@ export function useOpenIdAutoLogin({ checked }: UseOpenIdAutoLoginArgs) {
         return;
       }
 
-      const serverUrl = await getServerUrl();
+      const loginUrl = Platform.isNativeMobileApp
+        ? await getAppOpenIdLoginUrl()
+        : `${await getServerUrl()}/openid/welcome`;
       if (isCancelled) {
+        return;
+      }
+      if (!loginUrl) {
+        setStatus('off');
         return;
       }
       setStatus('redirecting');
       // replace(): going back from the provider's page should not land on a
       // page that only redirects again.
-      window.location.replace(`${serverUrl}/openid/welcome`);
+      window.location.replace(loginUrl);
     })();
 
     return () => {
@@ -201,6 +220,62 @@ export function useOpenIdAutoLogin({ checked }: UseOpenIdAutoLoginArgs) {
   return stateOnMount === 'leaving' || (isWanted && status !== 'off');
 }
 
+// The provider's login page for the mobile apps, as the button on Actual's
+// screen would open it (Login.tsx): they come back to the web view's origin.
+async function getAppOpenIdLoginUrl() {
+  try {
+    const { error, redirectUrl } = await send('subscribe-sign-in', {
+      returnUrl: window.location.origin,
+      loginMethod: 'openid',
+    });
+    if (error || !redirectUrl) {
+      return null;
+    }
+    return takeProviderLoginFormNeeded()
+      ? withLoginPrompt(redirectUrl)
+      : redirectUrl;
+  } catch {
+    return null;
+  }
+}
+
+function takeProviderLoginFormNeeded() {
+  try {
+    const isNeeded = sessionStorage.getItem(PROVIDER_LOGIN_FORM_KEY) === '1';
+    sessionStorage.removeItem(PROVIDER_LOGIN_FORM_KEY);
+    return isNeeded;
+  } catch {
+    return false;
+  }
+}
+
+// OpenID's prompt=login: the provider asks for the login again instead of
+// reusing its session.
+export function withLoginPrompt(authorizationUrl: string) {
+  const url = new URL(authorizationUrl);
+  url.searchParams.set('prompt', 'login');
+  return url.toString();
+}
+
+// The mobile apps sign in inside their web view, so the provider's session is
+// a cookie of that web view. Forgetting the web view's cookies ends it on this
+// device, also after the app is closed: the next sign-in shows the provider's
+// login form again. The app keeps its own Fiwell session elsewhere, not in
+// cookies. No provider logout page is needed (Auth0 would also have to list
+// the app's address in its Allowed Logout URLs).
+async function forgetProviderSessionInApp() {
+  try {
+    sessionStorage.setItem(PROVIDER_LOGIN_FORM_KEY, '1');
+  } catch {
+    // the cookies below are enough
+  }
+  try {
+    await CapacitorCookies.clearAllCookies();
+  } catch {
+    // prompt=login (above) still asks for the login form next time
+  }
+}
+
 async function getOpenIdLogoutUrl() {
   try {
     const serverUrl = await getServerUrl();
@@ -218,9 +293,10 @@ async function getOpenIdLogoutUrl() {
   }
 }
 
-// "Sign out" from the user menu: ends the Fiwell session and, for an OpenID
-// session in the browser, the provider's session too. The provider then sends
-// the browser to /openid/welcome.
+// "Sign out" from the user menu (and the mobile settings page): ends the
+// Fiwell session and, for an OpenID session, the provider's session too. In
+// the browser the provider then sends it to /openid/welcome; the mobile apps
+// go back to the provider's login page.
 export const signOutEverywhere = createAppAsyncThunk(
   'users/signOutEverywhere',
   async (_, { dispatch, getState }) => {
@@ -232,7 +308,9 @@ export const signOutEverywhere = createAppAsyncThunk(
 
     const logoutUrl =
       isOpenIdSession && isWebBrowser() ? await getOpenIdLogoutUrl() : null;
-    if (isOpenIdSession) {
+    if (isOpenIdSession && Platform.isNativeMobileApp) {
+      await forgetProviderSessionInApp();
+    } else if (isOpenIdSession) {
       autoLoginState = logoutUrl ? 'leaving' : 'blocked';
     }
 
