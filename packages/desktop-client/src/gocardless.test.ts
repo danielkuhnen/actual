@@ -118,12 +118,17 @@ describe('GoCardless bank link', () => {
     expect(checked.length).toBe(checksBeforeStop);
   });
 
-  it('gives up after ten minutes', async () => {
-    mockServer({});
+  it('keeps waiting past ten minutes for a slow bank', async () => {
+    mockServer({
+      'req-1': [
+        ...Array.from({ length: 250 }, () => ({ status: 'pending' }) as const),
+        { status: 'linked', data: linkedToken },
+      ],
+    });
 
     const result = openLinkModal()({ institutionId: 'N26_NTSBDEB1' });
-    await vi.advanceTimersByTimeAsync(10 * 60 * 1_000 + 5_000);
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1_000);
 
-    await expect(result).resolves.toEqual({ error: 'timeout' });
+    await expect(result).resolves.toEqual({ data: linkedToken });
   });
 });
