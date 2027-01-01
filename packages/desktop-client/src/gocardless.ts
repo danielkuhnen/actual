@@ -13,10 +13,8 @@ const LINK_CHECK_INTERVAL_MS = 3_000;
 // account details, which can take a while, and every retry spends one of
 // the bank's daily API calls.
 const LINK_CHECK_TIMEOUT_MS = 60_000;
-const LINK_TIMEOUT_MS = 10 * 60 * 1_000;
 
 type LinkResult =
-  | { error: 'timeout' }
   | { error: 'unknown'; message?: string }
   | { data: GoCardlessToken };
 
@@ -64,16 +62,15 @@ export function stopWatchingGoCardlessLink() {
   }
 }
 
+// Like the backend poll, there is deliberately no overall timeout: some banks
+// take longer than any fixed limit to answer GoCardless. The modal shows a
+// notice after a while, and closing it stops the watch.
 async function pollUntilLinked(watch: LinkWatch): Promise<LinkResult> {
-  const startedAt = Date.now();
-
-  while (Date.now() - startedAt < LINK_TIMEOUT_MS) {
+  while (!watch.isStopped) {
     for (const requisitionId of [...watch.requisitionIds]) {
       const check = await checkRequisition(requisitionId);
       if (watch.isStopped) {
-        // The modal was closed. Like the backend poll's stop, a stopped
-        // watch never settles.
-        return new Promise<LinkResult>(() => undefined);
+        break;
       }
       if (!check) {
         continue;
@@ -87,12 +84,11 @@ async function pollUntilLinked(watch: LinkWatch): Promise<LinkResult> {
     }
 
     await new Promise(resolve => setTimeout(resolve, LINK_CHECK_INTERVAL_MS));
-    if (watch.isStopped) {
-      return new Promise<LinkResult>(() => undefined);
-    }
   }
 
-  return { error: 'timeout' };
+  // The modal was closed. Like the backend poll's stop, a stopped watch never
+  // settles.
+  return new Promise<LinkResult>(() => undefined);
 }
 
 // Resolves to null when the request got no answer in time.

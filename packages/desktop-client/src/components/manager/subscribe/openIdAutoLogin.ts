@@ -13,7 +13,6 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 
 import { send } from '@actual-app/core/platform/client/connection';
-import { isElectron } from '@actual-app/core/shared/environment';
 import * as Platform from '@actual-app/core/shared/platform';
 
 import {
@@ -49,7 +48,7 @@ export function isPasswordLoginRequested({ hash, search }: PageLocation) {
 // The desktop and mobile apps sign in through the system browser; opening it
 // on its own at launch would be surprising, so they keep the button.
 function isWebBrowser() {
-  return !isElectron() && !Platform.isNativeMobileApp;
+  return !Platform.isElectron && !Platform.isNativeMobileApp;
 }
 
 function setSignedInCookie(isSignedIn: boolean) {
