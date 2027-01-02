@@ -16,7 +16,6 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 
 import { send } from '@actual-app/core/platform/client/connection';
-import { isElectron } from '@actual-app/core/shared/environment';
 import * as Platform from '@actual-app/core/shared/platform';
 import { CapacitorCookies } from '@capacitor/core';
 
@@ -55,7 +54,7 @@ export function isPasswordLoginRequested({ hash, search }: PageLocation) {
 }
 
 function isWebBrowser() {
-  return !isElectron() && !Platform.isNativeMobileApp;
+  return !Platform.isElectron && !Platform.isNativeMobileApp;
 }
 
 // The desktop app signs in through the system browser; opening it on its own

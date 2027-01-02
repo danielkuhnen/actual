@@ -10,10 +10,12 @@ import {
   runQuery,
   transaction,
 } from '#platform/server/sqlite';
+import { runMutator } from '#server/mutators';
 
 import * as absurdMigration from './absurd-migration';
 import {
   BudgetInUseError,
+  OpfsUnavailableError,
   StorageMigrationError,
   StorageUnavailableError,
 } from './errors';
@@ -54,6 +56,15 @@ beforeEach(async () => {
 async function rowBytes(path: string): Promise<Uint8Array | null> {
   const row = await getSqliteFileRow(path);
   return row && isByteContents(row.contents) ? row.contents : null;
+}
+
+// What a tab that starts now would find, whatever the open one has in memory
+async function openSavedDatabase(path: string) {
+  const bytes = await rowBytes(path);
+  if (bytes == null) {
+    throw new Error('nothing is saved at ' + path);
+  }
+  return openDatabase(bytes);
 }
 
 // Closes the path with its write failing, so the store keeps the snapshot
@@ -798,6 +809,58 @@ describe('IndexedDB in-memory store', () => {
     await sleep(10);
   });
 
+  it('has a change saved by the time the mutator that made it finishes', async () => {
+    // Longer than the test runs, so only the mutator can have saved it
+    setSqliteStore(
+      createMemoryIdbStore({ debounceMs: 60_000, maxDirtyMs: 60_000 }),
+    );
+    const db = await openDatabase(PATH);
+    execQuery(db, SCHEMA);
+    await runMutator(async () => {
+      runQuery(db, "INSERT INTO t (v) VALUES ('kept')");
+    });
+
+    const saved = await openSavedDatabase(PATH);
+    expect(runQuery(saved, 'SELECT v FROM t', [], true)).toEqual([
+      { v: 'kept' },
+    ]);
+    closeDatabase(saved);
+    closeDatabase(db);
+  });
+
+  it('lets a mutator finish when its change cannot be saved, and reports that', async () => {
+    const db = await openDatabase(PATH);
+    execQuery(db, SCHEMA);
+    await getSqliteStore().flush();
+    const setSpy = vi
+      .spyOn(idb, 'set')
+      .mockRejectedValue(new Error('quota exceeded'));
+    try {
+      await expect(
+        runMutator(async () => {
+          runQuery(db, "INSERT INTO t (v) VALUES ('in memory')");
+          return 'done';
+        }),
+      ).resolves.toBe('done');
+      await vi.waitFor(() =>
+        expect(sendMock).toHaveBeenCalledWith('storage-write-failed', {
+          path: PATH,
+        }),
+      );
+    } finally {
+      setSpy.mockRestore();
+    }
+    // The tab carries on with it, and nothing half-written was saved
+    expect(runQuery(db, 'SELECT v FROM t', [], true)).toEqual([
+      { v: 'in memory' },
+    ]);
+    const saved = await openSavedDatabase(PATH);
+    expect(runQuery(saved, 'SELECT v FROM t', [], true)).toEqual([]);
+    closeDatabase(saved);
+    closeDatabase(db);
+    await sleep(10);
+  });
+
   it('refuses a database held in OPFS rather than shadow or take it over', async () => {
     await putSqliteFileRow({ filepath: PATH, contents: '', storage: 'opfs' });
     await expect(openDatabase(PATH)).rejects.toBeInstanceOf(
@@ -814,6 +877,31 @@ describe('IndexedDB in-memory store', () => {
       storage: 'opfs',
       contents: '',
     });
+  });
+
+  it('tells a database held in OPFS apart from storage a reload brings back', async () => {
+    await putSqliteFileRow({ filepath: PATH, contents: '', storage: 'opfs' });
+    const error = await openDatabase(PATH).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(OpfsUnavailableError);
+    // What the client is sent to recognise it by
+    expect(error).toMatchObject({ code: 'opfs-unavailable' });
+  });
+
+  it('gives up a database held in OPFS when asked to, and nothing else', async () => {
+    const own = '/documents/Actual/budget-two/db.sqlite';
+    const store = getSqliteStore();
+    await store.writeFile(own, new Uint8Array([1]));
+    await putSqliteFileRow({ filepath: PATH, contents: '', storage: 'opfs' });
+
+    await store.forgetUnreachableFiles?.([PATH, own]);
+
+    // Only the marker went: a file the store holds itself is not given up
+    expect(await getSqliteFileRow(PATH)).toBeUndefined();
+    expect(Array.from((await rowBytes(own)) ?? [])).toEqual([1]);
+    // The path is free again, to be removed and written like any other
+    await store.removeFile(PATH);
+    await store.writeFile(PATH, new Uint8Array([2]));
+    expect(Array.from((await rowBytes(PATH)) ?? [])).toEqual([2]);
   });
 
   it('keeps transactions working through the facade on file databases', async () => {

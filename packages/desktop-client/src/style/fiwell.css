@@ -19,6 +19,26 @@
 
   /* Actual derives its accent shades (hover, text, subtle) from this */
   --color-accent: var(--palette-navy700);
+  --color-accentContrast: #ffffff;
+
+  /*
+   * Base colors. Actual's own themes work most tokens out from these; this
+   * file sets those tokens itself, so these only match the values below.
+   */
+  --color-backgroundPage: var(--fiwell-beige100);
+  --color-background: var(--palette-white);
+  --color-backgroundRaised: var(--palette-white);
+  --color-backgroundHover: var(--palette-navy50);
+  --color-backgroundSelected: var(--palette-navy150);
+  --color-border: var(--palette-navy100);
+  --color-borderStrong: var(--palette-navy150);
+  --color-text: #272630;
+  --color-textSecondary: var(--palette-navy500);
+  --color-textTertiary: var(--palette-navy300);
+  --color-success: var(--palette-green500);
+  --color-warning: var(--palette-orange500);
+  --color-error: var(--palette-red500);
+  --color-info: var(--palette-blue500);
 
   --color-pageBackground: var(--fiwell-beige100);
   --color-pageBackgroundModalActive: var(--palette-navy200);
@@ -85,6 +105,11 @@
     transparent
   );
   --color-sidebarItemText: var(--fiwell-lavender-grey);
+  --color-sidebarItemTextSubdued: color-mix(
+    in srgb,
+    var(--color-sidebarItemText) 88%,
+    var(--color-sidebarBackground)
+  );
   --color-sidebarItemTextUpdated: var(--color-sidebarItemText);
   --color-sidebarItemTextSelected: var(--palette-white);
   --color-sidebarBudgetName: var(--palette-navy150);
@@ -229,6 +254,8 @@
   --color-errorTextDarker: var(--palette-red900);
   --color-errorTextMenu: var(--palette-red200);
   --color-errorBorder: var(--palette-red500);
+  --color-infoBackground: #ddedff;
+  --color-infoText: #0059a0;
   --color-upcomingBackground: var(--palette-navy100);
   --color-upcomingText: var(--palette-navy900);
   --color-upcomingBorder: var(--palette-navy700);

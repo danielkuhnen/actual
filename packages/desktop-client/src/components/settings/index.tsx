@@ -12,7 +12,7 @@ import { theme } from '@actual-app/components/theme';
 import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { listen } from '@actual-app/core/platform/client/connection';
-import { isElectron } from '@actual-app/core/shared/environment';
+import * as Platform from '@actual-app/core/shared/platform';
 
 import { getLatestAppVersion } from '#app/appSlice';
 import { closeBudget } from '#budgetfiles/budgetfilesSlice';
@@ -22,6 +22,7 @@ import { SignOutButton } from '#components/manager/subscribe/SignOutButton';
 import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
 import { MobilePageHeader, Page } from '#components/Page';
 import { useServerURL, useServerVersion } from '#components/ServerContext';
+import { useAppLockStatus } from '#hooks/useAppLockStatus';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useMetadataPref } from '#hooks/useMetadataPref';
@@ -30,6 +31,7 @@ import { loadPrefs, saveSyncedPrefs } from '#prefs/prefsSlice';
 import { useDispatch, useSelector } from '#redux';
 
 import { ApiKeys } from './ApiKeys';
+import { AppLockSettings } from './AppLockSettings';
 import { AuthSettings } from './AuthSettings';
 import { Backups } from './Backups';
 import { BudgetTypeSettings } from './BudgetTypeSettings';
@@ -47,6 +49,8 @@ import { SettingsNav } from './SettingsNav';
 import { SettingsPageTitle } from './SettingsPageTitle';
 import { SettingsRow } from './SettingsRow';
 import { SidebarSettings } from './SidebarSettings';
+import { StorageBackendToggle } from './StorageBackendToggle';
+import { SyncSettings } from './SyncSettings';
 import { ThemeSettings } from './Themes';
 
 function About() {
@@ -95,7 +99,12 @@ function About() {
         description={
           notifyWhenUpdateIsAvailable &&
           (versionInfo?.isOutdated ? (
-            <Trans>New version available: {versionInfo.latestVersion}</Trans>
+            <Trans>
+              New version available:{' '}
+              {{
+                latestVersion: versionInfo.latestVersion,
+              }}
+            </Trans>
           ) : (
             <Text style={{ color: theme.noticeText, fontWeight: 600 }}>
               <Trans>You're up to date!</Trans>
@@ -283,6 +292,7 @@ export function GeneralSettings() {
   const [fileId] = useMetadataPref('cloudFileId');
   const isCurrencyExperimentalEnabled = useFeatureFlag('currency');
   const serverURL = useServerURL();
+  const [appLockStatus, setAppLockStatus] = useAppLockStatus();
 
   return (
     <SettingsSections title={t('General')}>
@@ -295,15 +305,24 @@ export function GeneralSettings() {
       <SettingsGroup title={t('Budget')}>
         <BudgetTypeSettings />
       </SettingsGroup>
-      {serverURL && (
+      {(serverURL || appLockStatus) && (
         <SettingsGroup title={t('Security')}>
+          {appLockStatus && (
+            <AppLockSettings
+              status={appLockStatus}
+              onStatusChange={setAppLockStatus}
+            />
+          )}
+          <SyncSettings />
           <AuthSettings />
           <EncryptionSettings />
-          {fileId && <ApiKeys key={`${serverURL}:${fileId}`} fileId={fileId} />}
+          {serverURL && fileId && (
+            <ApiKeys key={`${serverURL}:${fileId}`} fileId={fileId} />
+          )}
         </SettingsGroup>
       )}
       <SettingsGroup title={t('Data')}>
-        {isElectron() && <Backups />}
+        {Platform.isElectron && <Backups />}
         <ExportBudget />
       </SettingsGroup>
     </SettingsSections>
@@ -320,6 +339,8 @@ export function AdvancedSettings() {
         <ResetCache />
         <ResetSync />
         <RepairTransactions />
+        {/* Only the web app has a choice of storage engine */}
+        {!Platform.isElectron && <StorageBackendToggle />}
       </SettingsGroup>
     </SettingsSections>
   );
