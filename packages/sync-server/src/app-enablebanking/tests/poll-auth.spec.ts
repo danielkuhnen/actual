@@ -218,14 +218,14 @@ describe('Enable Banking Express routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.text).toContain('window.close()');
-      expect(res.text).not.toContain('actualbudget://');
+      expect(res.text).not.toContain('fiwell://');
     });
 
     it('sends a mobile app flow back to the app', async () => {
       const res = await startAndFinishAuth(true);
 
       expect(res.status).toBe(200);
-      expect(res.text).toContain('actualbudget://localhost');
+      expect(res.text).toContain('fiwell://localhost');
     });
   });
 

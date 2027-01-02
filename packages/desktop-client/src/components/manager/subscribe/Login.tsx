@@ -86,21 +86,16 @@ function PasswordLogin({ setError, dispatch }) {
   );
 }
 
-// Electron and the native mobile apps sign in with the provider in the system
-// browser, so they need a return URL that lands back in the app instead of the
-// web view's own origin. The mobile apps register the `actualbudget://` scheme
-// (see useMobileAppUrlOpen for the receiving side); `localhost` is the host
-// the server accepts for app-local return URLs. Navigating the web view to the
-// provider is what opens the system browser there: Capacitor hands any
-// top-level navigation to an outside host to the OS and keeps the web view on
-// this page. (window.open would be popup-blocked, since the click's user
-// gesture has expired by the time the sign-in request resolves.)
+// Electron signs in with the provider in the system browser, so it needs a
+// return URL that lands back in the app instead of the web view's own origin.
+// Fiwell: the mobile apps sign in inside their own web view, like the web app
+// (capacitor.config.ts keeps the Auth0 and Fiwell server hosts in the web
+// view), so they come back to the web view's origin: `capacitor://localhost`
+// on iOS, `https://localhost` on Android, which the server accepts as app-local
+// return URLs (isValidRedirectUrl in sync-server accounts/openid.ts).
 async function getOpenIdReturnUrl() {
   if (Platform.isElectron) {
     return window.Actual.startOAuthServer();
-  }
-  if (Platform.isNativeMobileApp) {
-    return 'actualbudget://localhost';
   }
   return window.location.origin;
 }

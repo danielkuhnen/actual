@@ -461,9 +461,14 @@ export function isValidRedirectUrl(url: string | undefined): url is string {
 
     // The desktop app listens on a local port and the mobile apps register
     // their own URL scheme; both use `localhost` as the host.
+    // Fiwell: the Fiwell apps sign in inside their web view and come back to
+    // its own origin, capacitor://localhost on iOS and https://localhost on
+    // Android (see Login.tsx).
     const isLocalApp =
       redirectUrl.hostname === 'localhost' &&
-      ['http:', 'actualbudget:'].includes(redirectUrl.protocol);
+      ['http:', 'actualbudget:', 'capacitor:', 'https:'].includes(
+        redirectUrl.protocol,
+      );
 
     return isServer || isLocalApp;
   } catch {

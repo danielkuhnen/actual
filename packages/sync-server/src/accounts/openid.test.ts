@@ -187,6 +187,9 @@ describe('isValidRedirectUrl', () => {
     // The desktop app's local listener and the mobile apps' URL scheme.
     'http://localhost:3010',
     'actualbudget://localhost',
+    // Fiwell: the Fiwell apps' web view origins (iOS, Android).
+    'capacitor://localhost',
+    'https://localhost',
   ])('accepts %s', url => {
     expect(isValidRedirectUrl(url)).toBe(true);
   });
